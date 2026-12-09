@@ -1,0 +1,33 @@
+{
+  "name": "bot-discord-codace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "APP_ENV=development NODE_ENV=development bun --no-env-file --watch src/index.ts",
+    "start": "APP_ENV=production NODE_ENV=production bun --no-env-file run src/index.ts",
+    "commands:deploy": "bun --no-env-file run src/scripts/deploy-commands.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests scripts",
+    "contract:check": "bun --no-env-file run scripts/verify-contract.ts",
+    "test": "bun --no-env-file test",
+    "db:generate": "bun --no-env-file x prisma generate",
+    "db:validate": "DATABASE_URL=\"${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/codace_dev}\" bun --no-env-file x prisma validate",
+    "db:migrate:dev": "bun --env-file=.env.development x prisma migrate dev",
+    "db:migrate:deploy": "bun --env-file=.env.production x prisma migrate deploy"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "discord.js": "^14.18.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.23.0",
+    "@types/bun": "latest",
+    "eslint": "^9.23.0",
+    "eslint-import-resolver-typescript": "^4.3.2",
+    "eslint-plugin-import-x": "^4.9.0",
+    "prisma": "^6.6.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.28.0"
+  }
+}

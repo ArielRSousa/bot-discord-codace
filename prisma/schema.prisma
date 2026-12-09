@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FrequencyType {
+  DAILY
+  WEEKLY_DAYS
+}
+
+enum CycleStatus {
+  ACTIVE
+  EXHAUSTED
+  COMPLETED
+}
+
+enum PublicationStatus {
+  OPEN
+  CLOSED
+  FAILED
+}
+
+enum WeeklyPeriodStatus {
+  OPEN
+  CLOSED
+}
+
+model QuizConfig {
+  id                    Int           @id @default(autoincrement())
+  guildId               String        @unique @map("guild_id")
+  quizChannelId         String        @map("quiz_channel_id")
+  opsChannelId          String?       @map("ops_channel_id")
+  isActive              Boolean       @default(false) @map("is_active")
+  frequencyType         FrequencyType @default(DAILY) @map("frequency_type")
+  daysOfWeek            Int[]         @default([]) @map("days_of_week")
+  publishTime           String        @map("publish_time")
+  timezone              String        @default("America/Sao_Paulo")
+  answerDeadlineMinutes Int           @default(1440) @map("answer_deadline_minutes")
+  pointsPerCorrect      Int           @default(10) @map("points_per_correct")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("quiz_configs")
+}
+
+model Question {
+  id                 Int               @id @default(autoincrement())
+  prompt             String
+  correctOptionIndex Int               @map("correct_option_index")
+  explanation        String?
+  isActive           Boolean           @default(true) @map("is_active")
+  authorDiscordId    String            @map("author_discord_id")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  options            QuestionOption[]
+  publications       QuizPublication[]
+
+  @@index([isActive, id])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id          Int      @id @default(autoincrement())
+  questionId  Int      @map("question_id")
+  optionIndex Int      @map("option_index")
+  label       String
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, optionIndex])
+  @@index([questionId])
+  @@map("question_options")
+}
+
+model QuizCycle {
+  id                  Int               @id @default(autoincrement())
+  cycleNumber         Int               @unique @map("cycle_number")
+  status              CycleStatus       @default(ACTIVE)
+  startedAt           DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt             DateTime?         @map("ended_at") @db.Timestamptz(3)
+  exhaustedNotifiedAt DateTime?         @map("exhausted_notified_at") @db.Timestamptz(3)
+  publications        QuizPublication[]
+
+  @@index([status])
+  @@map("quiz_cycles")
+}
+
+model QuizPublication {
+  id                         Int               @id @default(autoincrement())
+  cycleId                    Int               @map("cycle_id")
+  questionId                 Int               @map("question_id")
+  weeklyPeriodId             Int               @map("weekly_period_id")
+  scheduledFor               DateTime          @map("scheduled_for") @db.Timestamptz(3)
+  publishedAt                DateTime?         @map("published_at") @db.Timestamptz(3)
+  closesAt                   DateTime          @map("closes_at") @db.Timestamptz(3)
+  closedAt                   DateTime?         @map("closed_at") @db.Timestamptz(3)
+  status                     PublicationStatus @default(OPEN)
+  discordChannelId           String            @map("discord_channel_id")
+  discordMessageId           String?           @map("discord_message_id")
+  snapshotPrompt             String            @map("snapshot_prompt")
+  snapshotOptionsJson        Json              @map("snapshot_options_json")
+  snapshotCorrectOptionIndex Int               @map("snapshot_correct_option_index")
+  snapshotExplanation        String?           @map("snapshot_explanation")
+  snapshotPoints             Int               @map("snapshot_points")
+  createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cycle        QuizCycle    @relation(fields: [cycleId], references: [id], onDelete: Restrict)
+  question     Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  weeklyPeriod WeeklyPeriod @relation(fields: [weeklyPeriodId], references: [id], onDelete: Restrict)
+  answers      QuizAnswer[]
+
+  @@unique([scheduledFor])
+  @@index([cycleId])
+  @@index([questionId])
+  @@index([weeklyPeriodId])
+  @@index([status, closesAt])
+  @@map("quiz_publications")
+}
+
+model QuizAnswer {
+  id                  Int             @id @default(autoincrement())
+  publicationId       Int             @map("publication_id")
+  discordUserId       String          @map("discord_user_id")
+  selectedOptionIndex Int             @map("selected_option_index")
+  isCorrect           Boolean         @map("is_correct")
+  pointsAwarded       Int             @map("points_awarded")
+  answeredAt          DateTime        @default(now()) @map("answered_at") @db.Timestamptz(3)
+  publication         QuizPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+
+  @@unique([publicationId, discordUserId])
+  @@index([publicationId])
+  @@index([discordUserId])
+  @@map("quiz_answers")
+}
+
+model WeeklyPeriod {
+  id               Int                @id @default(autoincrement())
+  weekStart        DateTime           @map("week_start") @db.Timestamptz(3)
+  weekEnd          DateTime           @map("week_end") @db.Timestamptz(3)
+  timezone         String
+  status           WeeklyPeriodStatus @default(OPEN)
+  closedAt         DateTime?          @map("closed_at") @db.Timestamptz(3)
+  summaryMessageId String?            @map("summary_message_id")
+  publications     QuizPublication[]
+  scores           WeeklyScore[]
+
+  @@unique([weekStart])
+  @@index([status, weekEnd])
+  @@map("weekly_periods")
+}
+
+model WeeklyScore {
+  id             Int          @id @default(autoincrement())
+  weeklyPeriodId Int          @map("weekly_period_id")
+  discordUserId  String       @map("discord_user_id")
+  points         Int          @default(0)
+  correctCount   Int          @default(0) @map("correct_count")
+  answerCount    Int          @default(0) @map("answer_count")
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  weeklyPeriod   WeeklyPeriod @relation(fields: [weeklyPeriodId], references: [id], onDelete: Restrict)
+
+  @@unique([weeklyPeriodId, discordUserId])
+  @@index([weeklyPeriodId, points(sort: Desc)])
+  @@map("weekly_scores")
+}
+
+model MissedScheduleLog {
+  id           Int       @id @default(autoincrement())
+  scheduledFor DateTime  @map("scheduled_for") @db.Timestamptz(3)
+  reason       String
+  details      String?
+  detectedAt   DateTime  @default(now()) @map("detected_at") @db.Timestamptz(3)
+  notifiedAt   DateTime? @map("notified_at") @db.Timestamptz(3)
+
+  @@unique([scheduledFor])
+  @@map("missed_schedule_logs")
+}
